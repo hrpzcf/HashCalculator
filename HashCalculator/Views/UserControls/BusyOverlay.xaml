@@ -19,14 +19,15 @@
                 <TranslateTransform X="{Binding ContentOffsetX, ElementName=Root}" />
             </StackPanel.RenderTransform>
             <wpfui:ProgressRing
-                Width="56"
-                Height="56"
+                Width="48"
+                Height="48"
+                Margin="-16,0,0,0"
                 HorizontalAlignment="Center"
                 IsIndeterminate="True" />
             <TextBlock
                 Margin="0,16,0,0"
                 HorizontalAlignment="Center"
-                FontSize="16"
+                FontSize="20"
                 Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                 Text="{Binding Text, ElementName=Root}" />
         </StackPanel>
