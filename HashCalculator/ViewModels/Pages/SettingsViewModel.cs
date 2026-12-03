@@ -2016,7 +2016,8 @@ public class SettingsViewModel : BaseViewModel, IJsonOnSerializing, IJsonOnDeser
         new ThirdPartyComponent(
             "XKCP",
             "提供 SHA3 系列哈希算法的实现。",
-            "CC0 1.0",
+            // 主体为 CC0，但 brg_endian.h 与 AVX2/AVX512 汇编为 BSD-3 风格条款，见嵌入的许可全文
+            "CC0 1.0（部分文件为 BSD-3）",
             "https://github.com/XKCP/XKCP",
             "LICENSE.xkcp"),
         new ThirdPartyComponent(
