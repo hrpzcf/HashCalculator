@@ -246,6 +246,44 @@
                                 Symbol="Link24" />
                         </Grid>
                     </wpfui:Anchor>
+                    <wpfui:Anchor
+                        Padding="16"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Stretch"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Command="{Binding ShowLicenseCmd}"
+                        CommandParameter="{Binding AppLicenseResource}"
+                        CornerRadius="0"
+                        Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition />
+                                <RowDefinition />
+                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <wpfui:TextBlock
+                                Grid.Row="0"
+                                Grid.Column="0"
+                                FontTypography="Caption"
+                                Text="开源许可协议" />
+                            <wpfui:TextBlock
+                                Grid.Row="1"
+                                Grid.Column="0"
+                                FontTypography="Caption"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="{Binding AppLicenseName}"
+                                TextWrapping="WrapWithOverflow" />
+                            <wpfui:SymbolIcon
+                                Grid.Row="0"
+                                Grid.RowSpan="2"
+                                Grid.Column="1"
+                                Symbol="Document24" />
+                        </Grid>
+                    </wpfui:Anchor>
                 </StackPanel>
             </wpfui:CardExpander>
             <wpfui:CardExpander

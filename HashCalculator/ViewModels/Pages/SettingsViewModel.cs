@@ -1642,7 +1642,20 @@ public class SettingsViewModel : BaseViewModel, IJsonOnSerializing, IJsonOnDeser
 
     private void ShowLicenseAction(object param)
     {
-        if (param is not ThirdPartyComponent component)
+        string dialogTitle;
+        string licenseText;
+        if (param is string licenseResource && licenseResource.Length > 0)
+        {
+            // 本程序自身的许可：界面直接传许可全文的资源名
+            dialogTitle = $"{Info.Title} 开源许可协议（{this.AppLicenseName}）";
+            licenseText = LicenseTexts.Get(licenseResource);
+        }
+        else if (param is ThirdPartyComponent component)
+        {
+            dialogTitle = $"{component.Name} 开源许可协议（{component.License}）";
+            licenseText = LicenseTexts.Get(component.LicenseResource);
+        }
+        else
         {
             return;
         }
@@ -1655,7 +1668,7 @@ public class SettingsViewModel : BaseViewModel, IJsonOnSerializing, IJsonOnDeser
         // 只读 TextBox 而非 TextBlock：许可全文需要能全选复制，供核对或留存
         System.Windows.Controls.TextBox licenseBox = new()
         {
-            Text = LicenseTexts.Get(component.LicenseResource),
+            Text = licenseText,
             IsReadOnly = true,
             IsReadOnlyCaretVisible = true,
             AcceptsReturn = true,
@@ -1666,7 +1679,7 @@ public class SettingsViewModel : BaseViewModel, IJsonOnSerializing, IJsonOnDeser
         ContentDialog contentDialog = new(contentDialogHost)
         {
             DialogWidth = 720,
-            Title = $"{component.Name} 开源许可协议（{component.License}）",
+            Title = dialogTitle,
             Content = licenseBox,
             CloseButtonText = "关闭",
         };
@@ -1967,6 +1980,18 @@ public class SettingsViewModel : BaseViewModel, IJsonOnSerializing, IJsonOnDeser
 
     [JsonIgnore, XmlIgnore]
     public string Website => Info.Website;
+
+    /// <summary>
+    /// 本程序自身遵循的开源许可名称。
+    /// </summary>
+    [JsonIgnore, XmlIgnore]
+    public string AppLicenseName => "GPL-3.0";
+
+    /// <summary>
+    /// 本程序许可全文在程序集中的资源名后缀，读取时由 <see cref="LicenseTexts"/> 拼接统一前缀。
+    /// </summary>
+    [JsonIgnore, XmlIgnore]
+    public string AppLicenseResource => "LICENSE.hashcalculator";
 
     [JsonIgnore, XmlIgnore]
     public ThirdPartyComponent[] ThirdPartyComponents { get; } = new ThirdPartyComponent[]

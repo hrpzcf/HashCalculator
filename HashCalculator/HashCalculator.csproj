@@ -86,6 +86,10 @@
         -->
         <EmbeddedResource Include="Licenses\WpfUi.txt"
                           LogicalName="HashCalculator.Licenses.LICENSE.wpfui" />
+        <!-- 本程序自身的许可（GPLv3），取自仓库根目录 -->
+        <EmbeddedResource Include="..\LICENSE.txt"
+                          Link="Licenses\HashCalculator.txt"
+                          LogicalName="HashCalculator.Licenses.LICENSE.hashcalculator" />
     </ItemGroup>
 
     <ItemGroup Condition="'$(Platform)' == 'x64'">
