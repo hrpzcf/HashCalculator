@@ -125,6 +125,13 @@ public class JobScheduler : IDisposable
     /// </summary>
     public event Action<JobStatus> JobStatusChanged;
 
+    /// <summary>
+    /// 作业执行结束（计算完成或取消退出）后触发，供结果落地方（如实时导出）使用。<br/>
+    /// 触发时机在待计算计数递减之前：计数尚未归零时不会发布"已结束"，
+    /// 因此落地动作执行期间不会与"本轮收尾"（关闭实时导出文件）并发。
+    /// </summary>
+    public event Action<HashViewModel> JobFinished;
+
     public void Dispose()
     {
         if (this.disposed)
@@ -525,6 +532,14 @@ public class JobScheduler : IDisposable
                 Monitor.PulseAll(this.schedulerStateLock);
             }
             model.SetStateAsync(HashState.Finished);
+            try
+            {
+                this.JobFinished?.Invoke(model);
+            }
+            catch (Exception)
+            {
+                // 落地动作的异常不能影响计数对称，具体异常由落地动作自行记录
+            }
             // 无论计算正常完成还是被取消，都在此统一递减计数，保证增减对称
             if (Interlocked.Decrement(ref this.pendingTaskCount) < 0)
             {

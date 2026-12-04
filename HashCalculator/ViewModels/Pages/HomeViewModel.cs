@@ -39,6 +39,7 @@ public class HomeViewModel : BaseViewModel
     private RelayCommand mainWindowTopmostCmd;
     private RelayCommand clearAllTableLinesCmd;
     private RelayCommand exportHashResultsCmd;
+    private RelayCommand cancelRealtimeExportCmd;
     private RelayCommand copyAndRestartModelsCmd;
     private RelayCommand refreshOriginalModelsCmd;
     private RelayCommand forceRefreshOriginalModelsCmd;
@@ -85,6 +86,8 @@ public class HomeViewModel : BaseViewModel
         {
             Synchronization.UI.Invoke(() => { this.PendingModelsCount = count; });
         };
+        // 作业结束即写入实时导出结果：写入器内部只挑计算成功的作业，未待命时直接返回
+        this.JobScheduler.JobFinished += RealtimeResultWriter.Current.AppendFormattedText;
         // 算法被重新排序后，缓存的分组算法菜单需要重建以跟随新顺序
         AlgorithmsModel.AlgoOrderChanged += this.InvalidateAlgoCmds;
     }
@@ -141,12 +144,15 @@ public class HomeViewModel : BaseViewModel
             if ((this.batchStatus != JobStatus.Started) && value == JobStatus.Started)
             {
                 this.Report = string.Empty;
+                // 必须在任何作业结束通知之前打开文件，否则首批完成的行会无处可写
+                this.StartRealtimeExport();
                 this.SetPropNotify(ref this.batchStatus, value);
             }
             else if (this.batchStatus == JobStatus.Started && value == JobStatus.Stopped)
             {
                 this.GenerateFileHashCheckReport();
                 this.SetPropNotify(ref this.batchStatus, value);
+                this.StopRealtimeExport();
             }
         }
     }
@@ -966,6 +972,8 @@ public class HomeViewModel : BaseViewModel
         this.serial = 0;
         this.displayedModels.Clear();
         HashModelStore.HashViewModels.Clear();
+        // 清空列表不做"遗留"：实时导出的待命状态一并清除；已写入的文件由本轮收尾关闭，不删除
+        Settings.Current.ClearRealtimeExport();
     }
 
     public ICommand ClearAllTableLinesCmd
@@ -979,15 +987,68 @@ public class HomeViewModel : BaseViewModel
 
     private void ExporHashResultAction(object param)
     {
+        // 点击本按钮一律先清掉实时导出的待命状态：是否重新待命只由下面的分支决定，
+        // 避免"设过实时导出却没用上"的状态被遗留到下一轮
+        Settings.Current.ClearRealtimeExport();
+        if (HashModelStore.HashViewModels.Count == 0)
+        {
+            try
+            {
+                this.ArmRealtimeExport();
+            }
+            catch (Exception ex)
+            {
+                NotificationSender.SnackbarError($"预约实时导出失败：{ex.Message}");
+            }
+            return;
+        }
         if (!HashModelStore.HashViewModels.Any(i => i.Result == HashResult.Succeeded))
         {
             NotificationSender.SnackbarSecondary("主页列表中没有可以导出的结果。");
             return;
         }
-        if (Settings.Current.TemplatesForExport?.Any() != true)
+        try
+        {
+            if (!this.TryChooseExportTarget(out string file, out TemplateForExportModel model))
+            {
+                return;
+            }
+            OutputType output = OutputType.Unknown;
+            if (Settings.Current.UseDefaultOutputTypeWhenExporting)
+            {
+                output = Settings.Current.SelectedOutputType;
+            }
+            bool all = Settings.Current.HowToExportHashValues != ExportAlgo.Current;
+            Encoding encoding = model.GetEncoding();
+            if (Settings.Current.EachAlgoExportedToSeparateFile)
+            {
+                this.EachAlgoExportedToSeparateFile(file, encoding, model.Template, output);
+            }
+            else
+            {
+                this.AlgorithmResultsExportedToSameFile(file, encoding, model.Template, output, all);
+            }
+        }
+        catch (Exception ex)
+        {
+            NotificationSender.SnackbarError($"导出哈希值失败：{ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// 弹出现有的导出参数窗口与另存为对话框，成功时返回选中的文件与方案。<br/>
+    /// 手动导出与实时导出共用本方法，保证两者的参数选择流程完全一致。
+    /// </summary>
+    /// <param name="file">用户确认的目标文件完整路径。</param>
+    /// <param name="model">用户选中的导出方案。</param>
+    private bool TryChooseExportTarget(out string file, out TemplateForExportModel model)
+    {
+        file = null;
+        model = null;
+        if (!(Settings.Current.TemplatesForExport?.Count > 0))
         {
             NotificationSender.SnackbarWarning("没有可用的导出方案，请到〈导出行为〉中添加。");
-            return;
+            return false;
         }
         if (Settings.Current.AskUserHowToExportResultsEveryTime)
         {
@@ -997,17 +1058,17 @@ public class HomeViewModel : BaseViewModel
             };
             if (howToExportResults.ShowDialog() != true)
             {
-                return;
+                return false;
             }
         }
-        List<TemplateForExportModel> usedModels = new List<TemplateForExportModel>();
+        List<TemplateForExportModel> usingTemplates = new List<TemplateForExportModel>();
         StringBuilder filterStringBuilder = new StringBuilder();
-        foreach (TemplateForExportModel model in Settings.Current.TemplatesForExport)
+        foreach (TemplateForExportModel template in Settings.Current.TemplatesForExport)
         {
-            if (model.GetFilterFormat(Settings.Current.EachAlgoExportedToSeparateFile)
+            if (template.GetFilterFormat(Settings.Current.EachAlgoExportedToSeparateFile)
                 is string filterFormat)
             {
-                usedModels.Add(model);
+                usingTemplates.Add(template);
                 filterStringBuilder.Append(filterFormat);
                 filterStringBuilder.Append('|');
             }
@@ -1016,64 +1077,123 @@ public class HomeViewModel : BaseViewModel
         {
             filterStringBuilder.Remove(filterStringBuilder.Length - 1, 1);
         }
-        if (usedModels.Count == 0)
+        if (usingTemplates.Count == 0)
         {
             NotificationSender.SnackbarWarning(
                 "没有可用方案，可能方案的扩展名中存在不能用作文件名的字符，请到〈导出行为〉中修改。");
-            return;
+            return false;
         }
-        try
+        string presetName = Settings.Current.LastSavedName;
+        string defaultNoExt = "hashsums";
+        string nameNoExt = string.IsNullOrEmpty(presetName) ? defaultNoExt :
+            Path.GetFileNameWithoutExtension(presetName);
+        if (string.IsNullOrEmpty(nameNoExt))
         {
-            string presetName = Settings.Current.LastSavedName;
-            string defaultNoExt = "hashsums";
-            string nameNoExt = string.IsNullOrEmpty(presetName) ? defaultNoExt :
-                Path.GetFileNameWithoutExtension(presetName);
-            if (string.IsNullOrEmpty(nameNoExt))
-            {
-                nameNoExt = defaultNoExt;
-            }
-            presetName = Settings.Current.EachAlgoExportedToSeparateFile ? nameNoExt :
-                $"{nameNoExt}{usedModels[0].Extension}";
-            SaveFileDialog saveFileDialog = new SaveFileDialog()
-            {
-                ValidateNames = true,
-                Filter = filterStringBuilder.ToString(),
-                FileName = presetName,
-                InitialDirectory = Settings.Current.LastUsedPath,
-            };
-            if (saveFileDialog.ShowDialog() != true)
-            {
-                return;
-            }
-            Settings.Current.LastSavedName = Path.GetFileName(saveFileDialog.FileName);
-            Settings.Current.LastUsedPath = Path.GetDirectoryName(saveFileDialog.FileName);
-            OutputType output = OutputType.Unknown;
-            if (Settings.Current.UseDefaultOutputTypeWhenExporting)
-            {
-                output = Settings.Current.SelectedOutputType;
-            }
-            bool all = Settings.Current.HowToExportHashValues != ExportAlgo.Current;
-            TemplateForExportModel model = usedModels.ElementAt(saveFileDialog.FilterIndex - 1);
-            Encoding encoding = model.GetEncoding();
-            if (Settings.Current.EachAlgoExportedToSeparateFile)
-            {
-                this.EachAlgoExportedToSeparateFile(saveFileDialog.FileName, encoding,
-                    model.Template, output);
-            }
-            else
-            {
-                this.AlgorithmResultsExportedToSameFile(saveFileDialog.FileName, encoding,
-                    model.Template, output, all);
-            }
+            nameNoExt = defaultNoExt;
         }
-        catch (Exception ex)
+        presetName = Settings.Current.EachAlgoExportedToSeparateFile ? nameNoExt :
+            $"{nameNoExt}{usingTemplates[0].Extension}";
+        SaveFileDialog saveFileDialog = new SaveFileDialog()
         {
-            NotificationSender.SnackbarError($"导出哈希值失败，异常信息：{ex.Message}");
+            ValidateNames = true,
+            Filter = filterStringBuilder.ToString(),
+            FileName = presetName,
+            InitialDirectory = Settings.Current.LastUsedPath,
+        };
+        if (saveFileDialog.ShowDialog() != true)
+        {
+            return false;
+        }
+        Settings.Current.LastSavedName = Path.GetFileName(saveFileDialog.FileName);
+        Settings.Current.LastUsedPath = Path.GetDirectoryName(saveFileDialog.FileName);
+        file = saveFileDialog.FileName;
+        model = usingTemplates.ElementAt(saveFileDialog.FilterIndex - 1);
+        return true;
+    }
+
+    /// <summary>
+    /// 设置实时导出：沿用现有的导出参数流程选定目标文件，记下模板与编码后进入待命状态。<br/>
+    /// 待命状态只服务紧随其后的那一轮计算，结束后即清除。
+    /// </summary>
+    private void ArmRealtimeExport()
+    {
+        if (this.TryChooseExportTarget(out string file, out TemplateForExportModel model))
+        {
+            Settings.Current.RealtimeExportFilePath = file;
+            Settings.Current.RealtimeExportTemplate = model.Template;
+            Settings.Current.RealtimeExportEncoding = model.UsingEncoding;
+            Settings.Current.IsRealtimeExportArmed = true;
+            NotificationSender.SnackbarSuccess($"已预约实时导出：下一轮每行完成计算将立即导出结果到 {file}。");
         }
     }
 
-    private void EachAlgoExportedToSeparateFile(string file, Encoding encoding, string format,
-        OutputType output)
+    private void CancelRealtimeExportAction(object param)
+    {
+        if (Settings.Current.IsRealtimeExportArmed)
+        {
+            Settings.Current.ClearRealtimeExport();
+            NotificationSender.SnackbarSecondary("已取消预约实时导出，下一轮每行完成计算不会立即导出结果。");
+        }
+    }
+
+    /// <summary>
+    /// 取消实时导出的待命状态，已写入的内容不受影响。
+    /// </summary>
+    public ICommand CancelRealtimeExportCmd
+    {
+        get
+        {
+            this.cancelRealtimeExportCmd ??= new RelayCommand(this.CancelRealtimeExportAction);
+            return this.cancelRealtimeExportCmd;
+        }
+    }
+
+    /// <summary>
+    /// 本轮计算开始：待命则打开实时导出文件。待命标记要保留到本轮结束，<br/>
+    /// 以便计算期间红点仍表示"正在实时导出"；仅当打不开文件时本轮才算作废。
+    /// </summary>
+    private void StartRealtimeExport()
+    {
+        if (!Settings.Current.IsRealtimeExportArmed)
+        {
+            return;
+        }
+        string filePath = Settings.Current.RealtimeExportFilePath;
+        string template = Settings.Current.RealtimeExportTemplate;
+        Encoding encoding = TemplateForExportModel.GetEncoding(Settings.Current.RealtimeExportEncoding);
+        if (string.IsNullOrEmpty(filePath) ||
+            !RealtimeResultWriter.Current.Begin(filePath, template, encoding))
+        {
+            // 打不开文件本轮就作废，待命标记立即撤掉（失败原因已由写入器提示）
+            Settings.Current.ClearRealtimeExport();
+        }
+    }
+
+    /// <summary>
+    /// 本轮计算结束（算完、全部取消或清空列表打断）：关闭实时导出文件、清除待命标记并提示本轮成果。
+    /// </summary>
+    private void StopRealtimeExport()
+    {
+        bool wasWriting = RealtimeResultWriter.Current.End(out string filePath, out int fileCount);
+        // 无论本轮是否真的写出过内容，待命标记都在此归零，不会遗留到下一轮
+        Settings.Current.ClearRealtimeExport();
+        if (!wasWriting)
+        {
+            // 本轮没有打开过写入对象，打开失败时已经在写入器内提示过
+            return;
+        }
+        if (fileCount > 0)
+        {
+            NotificationSender.SnackbarSuccess($"已实时保存 {fileCount} 个文件的哈希结果到：{filePath}");
+        }
+        else
+        {
+            NotificationSender.SnackbarSecondary("本轮没有可实时保存的哈希结果。");
+        }
+    }
+
+    private void EachAlgoExportedToSeparateFile(string file, Encoding encoding,
+        string format, OutputType output)
     {
         Dictionary<AlgoType, string> algoTypes = new Dictionary<AlgoType, string>();
         List<HashViewModel> validHashViews = new List<HashViewModel>();
@@ -1105,12 +1225,10 @@ public class HomeViewModel : BaseViewModel
         if (existedFiles.Count != 0)
         {
             string paths = '\n'.Join(existedFiles);
-            if (NotificationSender.ShowMessageBox(
-                MainWindow.Current,
-                "警告",
-                $"已存在以下文件，继续导出将会覆盖原文件，仍然要导出吗？\n{paths}",
-                closeButtonText: "否",
-                primaryButtonText: "是") != Wpfctrls.ContentDialogResult.Primary)
+            if (NotificationSender.ShowMessageBox(MainWindow.Current,
+                "警告", $"已存在以下文件，继续导出将会覆盖原文件，仍然要导出吗？\n{paths}",
+                closeButtonText: "否", primaryButtonText: "是")
+                != Wpfctrls.ContentDialogResult.Primary)
             {
                 return;
             }
@@ -1122,13 +1240,12 @@ public class HomeViewModel : BaseViewModel
                 i => i.AlgoType).ToHashSet();
             if (!algoTypesSet.SetEquals(typesSet))
             {
-                if (NotificationSender.ShowMessageBox(
-                    MainWindow.Current,
+                if (NotificationSender.ShowMessageBox(MainWindow.Current,
                     "警告",
                     "并非所有行包含的算法都一样，如果仍要导出结果，则导出的每个清单里包含的文件数量不一样，" +
                         "仍然要导出吗？",
-                    closeButtonText: "否",
-                    primaryButtonText: "是") == Wpfctrls.ContentDialogResult.Primary)
+                    closeButtonText: "否", primaryButtonText: "是")
+                    == Wpfctrls.ContentDialogResult.Primary)
                 {
                     break;
                 }
@@ -1291,7 +1408,7 @@ public class HomeViewModel : BaseViewModel
                 }
             }
             // HashStringOrChecklistPath 是一个文件，但哈希结果列表不是空
-            else if (HashModelStore.HashViewModels.Any())
+            else if (HashModelStore.HashViewModels.Count != 0)
             {
                 this.EnterBusy("正在打开校验信息文件...");
                 try
