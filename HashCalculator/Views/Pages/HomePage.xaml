@@ -306,11 +306,26 @@
                         Command="{Binding ExportHashResultsCmd}"
                         IsEnabled="{Binding BatchStatus, Converter={StaticResource JobStatusStartedToBooleanFalseCvt}}"
                         Style="{StaticResource ImageButtonStyle2}"
-                        ToolTip="将列表中所有行的哈希值计算结果导出为文本文件&#10;导出的内容的输出方式受到〈默认输出方式〉的控制而不受各行自己的〈输出方式〉的控制&#10;只有计算成功且〈导出〉列被勾选的行的结果会被导出">
-                        <Image
-                            Width="32"
-                            Height="32"
-                            Source="{Binding RelativeSource={RelativeSource Mode=Self}, Path=Parent.IsEnabled, Converter={StaticResource BtnExportEnabledImgSrcCvt}}" />
+                        ToolTip="将列表中所有行的哈希值计算结果导出为文本文件；&#10;导出的内容的输出方式受到〈默认输出方式〉的控制而不受各行自己的〈输出方式〉的控制；&#10;只有计算成功且〈导出〉列被勾选的行的结果会被导出；&#10;列表为空时点击则预约实时导出：下一轮每行完成计算将立即导出结果到文件；&#10;按钮左下角出现红点时右键点击可取消实时导出的预约状态">
+                        <Button.InputBindings>
+                            <MouseBinding Command="{Binding CancelRealtimeExportCmd}" MouseAction="RightClick" />
+                        </Button.InputBindings>
+                        <Grid>
+                            <Image
+                                Width="32"
+                                Height="32"
+                                Source="{Binding RelativeSource={RelativeSource Mode=Self}, Path=Parent.IsEnabled, Converter={StaticResource BtnExportEnabledImgSrcCvt}}" />
+                            <Ellipse
+                                Width="10"
+                                Height="10"
+                                Margin="2"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Bottom"
+                                Fill="Red"
+                                Stroke="White"
+                                StrokeThickness="2"
+                                Visibility="{Binding Source={x:Static local:Settings.Current}, Path=IsRealtimeExportArmed, Converter={StaticResource TrueToVisibilityVisibleCvt}}" />
+                        </Grid>
                     </Button>
                     <TextBlock
                         HorizontalAlignment="Center"

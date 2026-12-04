@@ -110,7 +110,16 @@ namespace HashCalculator
 
         public Encoding GetEncoding()
         {
-            return this.UsingEncoding switch
+            return GetEncoding(this.UsingEncoding);
+        }
+
+        /// <summary>
+        /// 把保存文件用的编码枚举转换为 .NET 编码对象，供导出与实时导出共用。
+        /// </summary>
+        /// <param name="encoding">编码枚举值。</param>
+        public static Encoding GetEncoding(EncodingEnum encoding)
+        {
+            return encoding switch
             {
                 EncodingEnum.ANSI => Encoding.GetEncoding(0),
                 EncodingEnum.UNICODE => new UnicodeEncoding(),

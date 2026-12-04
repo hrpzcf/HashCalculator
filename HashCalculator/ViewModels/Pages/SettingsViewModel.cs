@@ -69,6 +69,12 @@ public class SettingsViewModel : BaseViewModel, IJsonOnSerializing, IJsonOnDeser
     private bool useUnixStyleLineBreaks = true;
     private bool eachAlgoExportedToSeparateFile = false;
     private bool askUserHowToExportResultsEveryTime = true;
+
+    // 实时导出的待命状态与参数，只服务一轮计算，不写入配置文件
+    private bool realtimeExportArmed = false;
+    private string realtimeExportFilePath = null;
+    private string realtimeExportTemplate = null;
+    private EncodingEnum realtimeExportEncoding = EncodingEnum.UTF_8;
     private bool markTheSameHashValues = false;
     private bool automaticallyStartAfterModelAdded = true;
     private bool clearTableBeforeAddingFilesByCmdLine = false;
@@ -823,6 +829,56 @@ public class SettingsViewModel : BaseViewModel, IJsonOnSerializing, IJsonOnDeser
     {
         get => this.askUserHowToExportResultsEveryTime;
         set => this.SetPropNotify(ref this.askUserHowToExportResultsEveryTime, value);
+    }
+
+    /// <summary>
+    /// 是否已设置实时导出并为下一轮计算待命。仅用于主窗口显示待命标记，不写入配置文件。
+    /// </summary>
+    [JsonIgnore, XmlIgnore]
+    public bool IsRealtimeExportArmed
+    {
+        get => this.realtimeExportArmed;
+        set => this.SetPropNotify(ref this.realtimeExportArmed, value);
+    }
+
+    /// <summary>
+    /// 实时导出的目标文件完整路径。为空表示没有待命的实时导出。
+    /// </summary>
+    [JsonIgnore, XmlIgnore]
+    public string RealtimeExportFilePath
+    {
+        get => this.realtimeExportFilePath;
+        set => this.SetPropNotify(ref this.realtimeExportFilePath, value);
+    }
+
+    /// <summary>
+    /// 实时导出使用的导出模板，设置时从所选导出方案取值。
+    /// </summary>
+    [JsonIgnore, XmlIgnore]
+    public string RealtimeExportTemplate
+    {
+        get => this.realtimeExportTemplate;
+        set => this.SetPropNotify(ref this.realtimeExportTemplate, value);
+    }
+
+    /// <summary>
+    /// 实时导出使用的文件编码，设置时从所选导出方案取值。
+    /// </summary>
+    [JsonIgnore, XmlIgnore]
+    public EncodingEnum RealtimeExportEncoding
+    {
+        get => this.realtimeExportEncoding;
+        set => this.SetPropNotify(ref this.realtimeExportEncoding, value);
+    }
+
+    /// <summary>
+    /// 清除实时导出的待命状态与参数，不影响已经写入的文件。
+    /// </summary>
+    public void ClearRealtimeExport()
+    {
+        this.IsRealtimeExportArmed = false;
+        this.RealtimeExportFilePath = null;
+        this.RealtimeExportTemplate = null;
     }
 
     public ConfigLocation LocationForSavingConfigFiles
@@ -1739,12 +1795,12 @@ public class SettingsViewModel : BaseViewModel, IJsonOnSerializing, IJsonOnDeser
 
     void IJsonOnSerializing.OnSerializing()
     {
-        if (this.TemplatesForExport != null && !this.TemplatesForExport.Any())
+        if (this.TemplatesForExport != null && this.TemplatesForExport.Count == 0)
         {
             // 非 null 但空，统一设置为 null
             this.TemplatesForExport = null;
         }
-        if (this.TemplatesForChecklist != null && !this.TemplatesForChecklist.Any())
+        if (this.TemplatesForChecklist != null && this.TemplatesForChecklist.Count == 0)
         {
             // 非 null 但空，统一设置为 null
             this.TemplatesForChecklist = null;
@@ -1764,11 +1820,11 @@ public class SettingsViewModel : BaseViewModel, IJsonOnSerializing, IJsonOnDeser
 
     void IJsonOnDeserialized.OnDeserialized()
     {
-        if (this.TemplatesForExport == null || !this.TemplatesForExport.Any())
+        if (this.TemplatesForExport == null || this.TemplatesForExport.Count == 0)
         {
             this.ResetTemplatesForExport();
         }
-        if (this.TemplatesForChecklist == null || !this.TemplatesForChecklist.Any())
+        if (this.TemplatesForChecklist == null || this.TemplatesForChecklist.Count == 0)
         {
             this.ResetTemplatesForChecklist();
         }
