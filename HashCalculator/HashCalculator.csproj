@@ -79,6 +79,11 @@
         <EmbeddedResource Include="..\ShellExtensions\TinyJson\LICENSE"
                           Link="Licenses\Tiny-json.txt"
                           LogicalName="HashCalculator.Licenses.LICENSE.tinyjson" />
+        <!--
+            本文件是 Licenses 目录下唯一的本地副本（取自 NuGet 包 WPF-UI 的 LICENSE.md），
+            其余许可都直接引用 OpenHashLibs、ShellExtensions 等 submodule 中的原文。
+            升级 WPF-UI 版本时需同步更新本文件，否则关于页展示的可能仍是旧版许可。
+        -->
         <EmbeddedResource Include="Licenses\WpfUi.txt"
                           LogicalName="HashCalculator.Licenses.LICENSE.wpfui" />
     </ItemGroup>
