@@ -71,10 +71,10 @@
                           Link="Licenses\XKCP.txt"
                           LogicalName="HashCalculator.Licenses.LICENSE.xkcp" />
         <EmbeddedResource Include="..\OpenHashLibs\XxHash\xxHash\LICENSE"
-                          Link="Licenses\xxHash.txt"
+                          Link="Licenses\XXHash.txt"
                           LogicalName="HashCalculator.Licenses.LICENSE.xxhash" />
         <EmbeddedResource Include="..\OpenHashLibs\CRC64\xz-embedded\COPYING"
-                          Link="Licenses\xz-embedded.txt"
+                          Link="Licenses\XZ-Embedded.txt"
                           LogicalName="HashCalculator.Licenses.LICENSE.xzembedded" />
         <EmbeddedResource Include="..\ShellExtensions\TinyJson\LICENSE"
                           Link="Licenses\Tiny-json.txt"
