@@ -1438,18 +1438,6 @@ public class HomeViewModel : BaseViewModel
                 try
                 {
                     localChecklist = await Task.Run(() => HashChecklist.File(path));
-                    try
-                    {
-                        string parent = Path.GetDirectoryName(path);
-                        // TODO: 统一 AssertRelativeGetFull 方法的调用方式
-                        // 目前的情况是在此处有调用，在 PathPackage 内也有调用
-                        await Task.Run(() => localChecklist.AssertRelativeGetFull(parent, out _));
-                    }
-                    catch (Exception)
-                    {
-                        NotificationSender.SnackbarWarning("无法获取校验信息文件的目录信息。");
-                        return false;
-                    }
                 }
                 finally
                 {

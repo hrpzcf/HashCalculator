@@ -189,8 +189,6 @@ public class HashChecklist : IEnumerable<KeyValuePair<string, HashChecker>>
 
     public string ReasonForFailure { get; private set; }
 
-    public bool KeysAreRelativePaths { get; private set; }
-
     IEnumerator IEnumerable.GetEnumerator()
     {
         return this.fileHashCheckerDict.GetEnumerator();
@@ -204,7 +202,6 @@ public class HashChecklist : IEnumerable<KeyValuePair<string, HashChecker>>
     private void Initialize()
     {
         this.ReasonForFailure = null;
-        this.KeysAreRelativePaths = false;
         if (this.fileHashCheckerDict == null)
         {
             this.fileHashCheckerDict = new Dictionary<string, HashChecker>(
@@ -546,7 +543,6 @@ public class HashChecklist : IEnumerable<KeyValuePair<string, HashChecker>>
         this.fileHashCheckerDict = checklist.fileHashCheckerDict;
         this.AlgoTypesFromOption = checklist.AlgoTypesFromOption;
         this.ReasonForFailure = checklist.ReasonForFailure;
-        this.KeysAreRelativePaths = checklist.KeysAreRelativePaths;
         checklist.fileHashCheckerDict = null;
         checklist.Initialize();
         return this.ReasonForFailure;
@@ -556,11 +552,14 @@ public class HashChecklist : IEnumerable<KeyValuePair<string, HashChecker>>
     {
         if (mapKey != null)
         {
-            if (!this.KeysAreRelativePaths)
+            if (this.fileHashCheckerDict.TryGetValue(mapKey, out checker))
             {
-                mapKey = Path.GetFileName(mapKey);
+                return true;
             }
-            return this.fileHashCheckerDict.TryGetValue(mapKey, out checker);
+            if (this.fileHashCheckerDict.TryGetValue(Path.GetFileName(mapKey), out checker))
+            {
+                return true;
+            }
         }
         checker = null;
         return false;
@@ -570,21 +569,33 @@ public class HashChecklist : IEnumerable<KeyValuePair<string, HashChecker>>
     {
         if (mapKey != null && this.fileHashCheckerDict.Count != 0)
         {
-            if (!this.KeysAreRelativePaths)
+            if (this.fileHashCheckerDict.TryGetValue(mapKey, out checker))
             {
-                mapKey = Path.GetFileName(mapKey);
+                return true;
             }
-            return this.fileHashCheckerDict.TryGetValue(mapKey, out checker)
-                || this.fileHashCheckerDict.TryGetValue(string.Empty, out checker);
+            if (this.fileHashCheckerDict.TryGetValue(Path.GetFileName(mapKey), out checker))
+            {
+                return true;
+            }
+            return this.fileHashCheckerDict.TryGetValue(string.Empty, out checker);
         }
         checker = null;
         return false;
     }
 
     /// <summary>
-    /// 断言 HashChecklist 里所有文件标识都是相对路径并取得所有文件完整路径
+    /// 判断 HashChecklist 里的文件标识是否是相对于 rootDir 的路径，并取得所有文件的完整路径。
     /// </summary>
-    public bool AssertRelativeGetFull(string rootDir, out IEnumerable<string> fullPaths)
+    /// <param name="rootDir">
+    /// 用于组合相对路径的基准目录。
+    /// </param>
+    /// <param name="fullPaths">
+    /// 成功时返回所有文件的完整路径，否则为 null。
+    /// </param>
+    /// <returns>
+    /// 文件标识是相对于 rootDir 的路径时返回 true，否则返回 false。
+    /// </returns>
+    public bool TryGetFullPaths(string rootDir, out IEnumerable<string> fullPaths)
     {
         if (!string.IsNullOrWhiteSpace(rootDir) && this.fileHashCheckerDict.Count != 0)
         {
@@ -604,18 +615,13 @@ public class HashChecklist : IEnumerable<KeyValuePair<string, HashChecker>>
                     }
                     filePathList.Add(filePath);
                 }
-                // 如果所有 Key 与 parentDir 连接都能找到文件，也视所有 Key 为相对路径
+                // 如果所有 Key 与 rootDir 连接都能找到文件，也视所有 Key 为相对路径
                 fullPaths = filePathList;
-                this.KeysAreRelativePaths = true;
                 return true;
             }
             // 只要某个 Key 含有一个 "\" 或 "/" 则视所有 Key 为相对路径，不管文件是否存在
-            else
-            {
-                fullPaths = this.fileHashCheckerDict.Keys.Select(rel => Path.Combine(rootDir, rel));
-                this.KeysAreRelativePaths = true;
-                return true;
-            }
+            fullPaths = this.fileHashCheckerDict.Keys.Select(rel => Path.Combine(rootDir, rel));
+            return true;
         }
         fullPaths = null;
         return false;
