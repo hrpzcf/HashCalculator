@@ -985,8 +985,12 @@ public class HomeViewModel : BaseViewModel
         }
     }
 
-    private void ExporHashResultAction(object param)
+    private async void ExporHashResultAction(object param)
     {
+        if (this.IsBusy)
+        {
+            return;
+        }
         // 点击本按钮一律先清掉实时导出的待命状态：是否重新待命只由下面的分支决定，
         // 避免"设过实时导出却没用上"的状态被遗留到下一轮
         Settings.Current.ClearRealtimeExport();
@@ -1013,20 +1017,28 @@ public class HomeViewModel : BaseViewModel
             {
                 return;
             }
-            OutputType output = OutputType.Unknown;
-            if (Settings.Current.UseDefaultOutputTypeWhenExporting)
+            this.EnterBusy("正在导出...");
+            try
             {
-                output = Settings.Current.SelectedOutputType;
+                OutputType output = OutputType.Unknown;
+                if (Settings.Current.UseDefaultOutputTypeWhenExporting)
+                {
+                    output = Settings.Current.SelectedOutputType;
+                }
+                bool all = Settings.Current.HowToExportHashValues != ExportAlgo.Current;
+                Encoding encoding = model.GetEncoding();
+                if (Settings.Current.EachAlgoExportedToSeparateFile)
+                {
+                    await this.EachAlgoExportedToSeparateFile(file, encoding, model.Template, output);
+                }
+                else
+                {
+                    await this.AlgorithmResultsExportedToSameFile(file, encoding, model.Template, output, all);
+                }
             }
-            bool all = Settings.Current.HowToExportHashValues != ExportAlgo.Current;
-            Encoding encoding = model.GetEncoding();
-            if (Settings.Current.EachAlgoExportedToSeparateFile)
+            finally
             {
-                this.EachAlgoExportedToSeparateFile(file, encoding, model.Template, output);
-            }
-            else
-            {
-                this.AlgorithmResultsExportedToSameFile(file, encoding, model.Template, output, all);
+                this.ExitBusy();
             }
         }
         catch (Exception ex)
@@ -1192,7 +1204,7 @@ public class HomeViewModel : BaseViewModel
         }
     }
 
-    private void EachAlgoExportedToSeparateFile(string file, Encoding encoding,
+    private async Task EachAlgoExportedToSeparateFile(string file, Encoding encoding,
         string format, OutputType output)
     {
         Dictionary<AlgoType, string> algoTypes = new Dictionary<AlgoType, string>();
@@ -1255,6 +1267,7 @@ public class HomeViewModel : BaseViewModel
                 }
             }
         }
+        int lineIndex = 0;
         foreach (KeyValuePair<AlgoType, string> keyValuePair in algoTypes)
         {
             using (FileStream fileStream = File.Create(keyValuePair.Value))
@@ -1274,17 +1287,23 @@ public class HomeViewModel : BaseViewModel
                             break;
                         }
                     }
+                    // 逐行写出并周期性让出 UI 线程，保证遮罩的转圈动画能刷新
+                    if ((lineIndex++ & 0x3F) == 0x3F)
+                    {
+                        await Dispatcher.Yield(DispatcherPriority.Background);
+                    }
                 }
             }
         }
     }
 
-    private void AlgorithmResultsExportedToSameFile(string file, Encoding encoding,
+    private async Task AlgorithmResultsExportedToSameFile(string file, Encoding encoding,
         string format, OutputType output, bool all)
     {
         using (FileStream fileStream = File.Create(file))
         using (StreamWriter streamWriter = new StreamWriter(fileStream, encoding))
         {
+            int lineIndex = 0;
             foreach (HashViewModel hm in HashModelStore.HashViewModels
                 .Where(i => i.Result == HashResult.Succeeded))
             {
@@ -1292,6 +1311,11 @@ public class HomeViewModel : BaseViewModel
                     casedName: false) is string text)
                 {
                     streamWriter.Write(text);
+                }
+                // 逐行写出并周期性让出 UI 线程，保证遮罩的转圈动画能刷新
+                if ((lineIndex++ & 0x3F) == 0x3F)
+                {
+                    await Dispatcher.Yield(DispatcherPriority.Background);
                 }
             }
         }
