@@ -282,12 +282,15 @@
                                 Width="32"
                                 Height="32"
                                 Source="{Binding RelativeSource={RelativeSource Mode=Self}, Path=Parent.IsEnabled, Converter={StaticResource BtnFilterEnabledImgSrcCvt}}" />
-                            <wpfui:InfoBadge
-                                Margin="3"
-                                HorizontalAlignment="Left"
-                                VerticalAlignment="Bottom"
-                                Severity="Critical"
-                                Style="{DynamicResource DotInfoBadgeStyle}"
+                            <Ellipse
+                                Width="10"
+                                Height="10"
+                                Margin="-2,-4"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Top"
+                                Fill="Red"
+                                Stroke="White"
+                                StrokeThickness="2"
                                 Visibility="{Binding FilterAndOperationModel.IsFiltersApplied, Converter={StaticResource TrueToVisibilityVisibleCvt}}" />
                         </Grid>
                     </Button>
@@ -318,9 +321,9 @@
                             <Ellipse
                                 Width="10"
                                 Height="10"
-                                Margin="2"
-                                HorizontalAlignment="Left"
-                                VerticalAlignment="Bottom"
+                                Margin="-2,-4"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Top"
                                 Fill="Red"
                                 Stroke="White"
                                 StrokeThickness="2"
